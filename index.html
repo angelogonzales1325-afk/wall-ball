@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Walls-Ball — Drag &amp; Drop Walls</title>
+<style>
+  :root {
+    --board-wood: #b9885a;
+    --board-wood-dark: #8f6438;
+    --cell-light: #e9d3ab;
+    --cell-shadow: #d4b683;
+    --paper: #f3e7d0;
+    --p1: #2f6fb0;
+    --p1-dark: #1d4a78;
+    --p2: #b0382f;
+    --p2-dark: #7e2620;
+    --gold: #c79a3d;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: radial-gradient(circle at 20% 10%, #4a3522 0%, transparent 45%), radial-gradient(circle at 80% 90%, #4a3522 0%, transparent 45%), #2b1d11;
+    font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+    color: var(--paper);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 8px 40px;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+
+  h1.title {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    font-size: clamp(20px, 5vw, 34px);
+    margin: 4px 0 2px;
+    color: var(--gold);
+    text-shadow: 0 2px 0 #00000055;
+  }
+  .subtitle {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: #cdb88a;
+    margin-bottom: 14px;
+    text-transform: uppercase;
+  }
+
+  .layout {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    max-width: 1200px;
+  }
+
+  /* ---------- Side panels ---------- */
+  .panel {
+    width: 210px;
+    background: linear-gradient(180deg, #3a2a18, #2c1f12);
+    border: 1px solid #5a4127;
+    border-radius: 6px;
+    padding: 14px 16px;
+    box-shadow: inset 0 0 0 1px #00000033, 0 4px 12px #00000055;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .panel h2 {
+    margin: 0;
+    font-size: 14px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .swatch {
+    width: 14px; height: 14px; border-radius: 50%;
+    display: inline-block;
+    box-shadow: 0 0 0 2px #00000044 inset;
+  }
+  .panel.active {
+    box-shadow: 0 0 0 2px var(--gold), inset 0 0 0 1px #00000033, 0 4px 16px #00000066;
+  }
+  .wall-count {
+    font-size: 13px;
+    color: #d8c6a0;
+  }
+  .wall-count strong { color: var(--paper); font-size: 16px; }
+
+  /* Drag Source Section */
+  .drag-box {
+    border: 2px dashed #5a4127;
+    border-radius: 6px;
+    padding: 12px;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    background: rgba(0,0,0,0.15);
+  }
+  .drag-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    color: #cdb88a;
+    letter-spacing: 0.05em;
+  }
+
+  /* Draggable elements */
+  .dragger {
+    border-radius: 4px;
+    cursor: grab;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+    transition: transform 0.1s, box-shadow 0.15s;
+  }
+  .dragger:active { cursor: grabbing; transform: scale(0.98); }
+  .panel:not(.active) .dragger {
+    pointer-events: none;
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+  .dragger.h-source { width: 70px; height: 14px; }
+  .dragger.v-source { width: 14px; height: 70px; }
+
+  .dragger.selected {
+    box-shadow: 0 0 0 3px var(--gold), 0 4px 10px rgba(0,0,0,0.5);
+  }
+
+  .panel-p1 .dragger { background: linear-gradient(135deg, #4da3ff, var(--p1)); border: 1px solid var(--p1-dark); }
+  .panel-p2 .dragger { background: linear-gradient(135deg, #ff6b6b, var(--p2)); border: 1px solid var(--p2-dark); }
+
+  /* ---------- Center column ---------- */
+  .center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    max-width: 420px;
+  }
+
+  .turn-banner {
+    font-size: 14px;
+    letter-spacing: 0.05em;
+    background: #1f150c;
+    border: 1px solid #5a4127;
+    border-radius: 999px;
+    padding: 6px 20px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 18px;
+  }
+  .turn-dot { width: 11px; height: 11px; border-radius: 50%; }
+
+  /* ---------- Board ---------- */
+  .board-wrap {
+    background: linear-gradient(160deg, var(--board-wood), var(--board-wood-dark));
+    border-radius: 10px;
+    padding: 12px;
+    box-shadow: 0 0 0 1px #00000044, 0 10px 30px #00000077, inset 0 0 30px #00000022;
+    aspect-ratio: 1 / 1;
+    width: 100%;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* .board is built at a fixed pixel reference size in JS, then scaled
+     via transform to fit whatever size .board-wrap actually renders at. */
+  .board {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: top left;
+  }
+
+  .cell {
+    background: linear-gradient(160deg, var(--cell-light), var(--cell-shadow));
+    border-radius: 3px;
+    position: absolute;
+  }
+
+  .groove-h, .groove-v {
+    position: absolute;
+    z-index: 10;
+    background: transparent;
+  }
+
+  .groove-h.drag-over-p1 { background: rgba(47, 111, 176, 0.4) !important; box-shadow: 0 0 8px rgba(77, 163, 255, 0.6); }
+  .groove-h.drag-over-p2 { background: rgba(176, 56, 47, 0.4) !important; box-shadow: 0 0 8px rgba(255, 107, 107, 0.6); }
+  .groove-v.drag-over-p1 { background: rgba(47, 111, 176, 0.4) !important; box-shadow: 0 0 8px rgba(77, 163, 255, 0.6); }
+  .groove-v.drag-over-p2 { background: rgba(176, 56, 47, 0.4) !important; box-shadow: 0 0 8px rgba(255, 107, 107, 0.6); }
+
+  .groove-h.wall.w-p1 {
+    background: linear-gradient(180deg, #4da3ff, var(--p1)) !important;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.5), inset 0 1px 1px rgba(255,255,255,0.4);
+    border: 1px solid var(--p1-dark);
+    z-index: 20;
+  }
+  .groove-v.wall.w-p1 {
+    background: linear-gradient(90deg, #4da3ff, var(--p1)) !important;
+    box-shadow: 3px 0 6px rgba(0,0,0,0.5), inset 1px 0 1px rgba(255,255,255,0.4);
+    border: 1px solid var(--p1-dark);
+    z-index: 20;
+  }
+  .groove-h.wall.w-p2 {
+    background: linear-gradient(180deg, #ff6b6b, var(--p2)) !important;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.5), inset 0 1px 1px rgba(255,255,255,0.4);
+    border: 1px solid var(--p2-dark);
+    z-index: 20;
+  }
+  .groove-v.wall.w-p2 {
+    background: linear-gradient(90deg, #ff6b6b, var(--p2)) !important;
+    box-shadow: 3px 0 6px rgba(0,0,0,0.5), inset 1px 0 1px rgba(255,255,255,0.4);
+    border: 1px solid var(--p2-dark);
+    z-index: 20;
+  }
+
+  .groove-h.placeable, .groove-v.placeable {
+    background: rgba(199, 154, 61, 0.18);
+  }
+
+  .cell.legal-move { cursor: pointer; }
+  .cell.legal-move::after {
+    content: ""; position: absolute; inset: 35%; border-radius: 50%;
+    background: var(--gold); opacity: 0.65;
+  }
+  .cell.legal-move:hover::after { opacity: 0.95; }
+
+  .token {
+    position: absolute; border-radius: 50%;
+    box-shadow: 0 3px 6px #00000066, inset 0 -3px 6px #00000033, inset 0 2px 3px #ffffff55;
+    transition: top 0.18s ease, left 0.18s ease;
+    z-index: 15; pointer-events: none;
+  }
+  .token.p1 { background: radial-gradient(circle at 35% 30%, #79b3e8, var(--p1) 70%, var(--p1-dark)); }
+  .token.p2 { background: radial-gradient(circle at 35% 30%, #e89b92, var(--p2) 70%, var(--p2-dark)); }
+
+  .message-bar { min-height: 20px; font-size: 13px; color: #cdb88a; text-align: center; max-width: 420px; }
+  .actions { display: flex; gap: 10px; }
+  .btn {
+    font-family: inherit; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;
+    background: #1f150c; color: var(--paper); border: 1px solid #5a4127; border-radius: 6px; padding: 8px 14px; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--gold); color: var(--gold); }
+
+  .overlay {
+    position: fixed; inset: 0; background: #000000aa;
+    display: none; align-items: center; justify-content: center; z-index: 50;
+    backdrop-filter: blur(3px);
+  }
+  .overlay.show { display: flex; }
+  .win-card {
+    background: linear-gradient(180deg, #3a2a18, #2c1f12); border: 1px solid var(--gold); border-radius: 10px;
+    padding: 30px 36px; text-align: center; box-shadow: 0 20px 50px #000000aa;
+  }
+  .win-card h2 { margin: 0 0 6px; color: var(--gold); letter-spacing: 0.08em; text-transform: uppercase; font-size: 20px; }
+  .win-card p { margin: 0 0 18px; color: #d8c6a0; font-size: 13px; }
+
+  /* ---------- HOW TO PLAY GUIDE STYLES ---------- */
+  .guide-card {
+    background: linear-gradient(180deg, #322314, #1f150c);
+    border: 2px solid var(--gold);
+    border-radius: 12px;
+    width: 90%;
+    max-width: 520px;
+    padding: 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+    color: var(--paper);
+    max-height: 85vh;
+    overflow-y: auto;
+  }
+  .guide-card h2 {
+    color: var(--gold);
+    margin: 0 0 16px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-size: 22px;
+    border-bottom: 1px solid #5a4127;
+    padding-bottom: 8px;
+    text-align: center;
+  }
+  .guide-step {
+    display: flex;
+    gap: 14px;
+    margin-bottom: 20px;
+    align-items: flex-start;
+  }
+  .step-num {
+    background: var(--gold);
+    color: #1f150c;
+    font-weight: bold;
+    border-radius: 50%;
+    width: 26px; height: 26px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    font-size: 14px;
+  }
+  .step-text h3 {
+    margin: 0 0 4px;
+    font-size: 15px;
+    color: #fff;
+  }
+  .step-text p {
+    margin: 0;
+    font-size: 13px;
+    color: #cdb88a;
+    line-height: 1.4;
+  }
+  .demo-view {
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid #5a4127;
+    border-radius: 6px;
+    margin-top: 8px;
+    padding: 8px;
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+    align-items: center;
+  }
+  .demo-dot {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--gold);
+    animation: pulseMove 1.5s infinite ease-in-out;
+  }
+  .demo-wall-h {
+    width: 50px; height: 10px; border-radius: 3px;
+    background: linear-gradient(180deg, #ff6b6b, var(--p2));
+    border: 1px solid var(--p2-dark);
+  }
+  .demo-wall-v {
+    width: 10px; height: 50px; border-radius: 3px;
+    background: linear-gradient(90deg, #4da3ff, var(--p1));
+    border: 1px solid var(--p1-dark);
+  }
+
+  @keyframes pulseMove {
+    0%, 100% { transform: scale(1); opacity: 0.6; }
+    50% { transform: scale(1.2); opacity: 1; box-shadow: 0 0 8px var(--gold); }
+  }
+
+  /* ---------- PRODUCT MOBILE LAYOUT (Sandwich Architecture) ---------- */
+  @media screen and (max-width: 1024px) {
+    body {
+      padding: 8px 6px calc(12px + env(safe-area-inset-bottom, 0px));
+      min-height: 100dvh;
+      justify-content: flex-start;
+    }
+    h1.title { font-size: clamp(16px, 5.5vw, 22px); margin: 2px 0 0; }
+    .subtitle { font-size: 9px; margin-bottom: 8px; }
+
+    .layout {
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    /* Sandwich: P1 header, board core, P2 footer */
+    .panel {
+      width: 100%;
+      max-width: 480px;
+      padding: 8px 10px;
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      order: 0;
+    }
+    .panel-p1 { order: -1; }
+    .center { order: 0; width: 100%; max-width: 480px; }
+    .panel-p2 { order: 1; }
+
+    .panel h2 { font-size: 12px; gap: 6px; }
+    .wall-count { font-size: 11px; white-space: nowrap; }
+    .wall-count strong { font-size: 14px; }
+
+    .drag-box {
+      width: auto;
+      flex-direction: row;
+      padding: 6px 8px;
+      gap: 10px;
+      border-style: solid;
+    }
+    .drag-label { display: none; }
+
+    /* Enhanced touch targets */
+    .dragger.h-source { width: 56px; height: 22px; }
+    .dragger.v-source { width: 22px; height: 56px; }
+
+    .center { width: 100%; gap: 8px; }
+
+    .turn-banner { font-size: 12px; padding: 5px 14px; }
+
+    .board-wrap {
+      max-width: min(92vw, calc(100dvh - 230px));
+      padding: 6px;
+      margin: 0 auto;
+    }
+
+    .message-bar { font-size: 11px; min-height: 16px; }
+    .actions { gap: 8px; }
+    .btn { font-size: 11px; padding: 7px 12px; }
+
+    .win-card { padding: 22px 24px; }
+    .guide-card { padding: 16px; width: 94%; }
+  }
+
+  @media screen and (max-width: 1024px) and (orientation: landscape) {
+    .layout { flex-direction: row; align-items: center; }
+    .panel-p1, .panel-p2 { order: 0; width: 160px; flex-direction: column; }
+    .center { order: 0; width: auto; }
+    .board-wrap { max-width: min(60vh, 60vw); }
+  }
+</style>
+</head>
+<body>
+
+  <h1 class="title">WALLS-BALL</h1>
+  <div class="subtitle">Drag &amp; Drop Walls</div>
+
+  <div class="layout">
+
+    <div class="panel panel-p1" id="panelP1">
+      <h2><span class="swatch" style="background:var(--p1)"></span>P1 (Blue)</h2>
+      <div class="wall-count">Walls: <strong id="wallsP1">10</strong></div>
+      <div class="drag-box">
+        <div class="drag-label">Drag a wall</div>
+        <div class="dragger h-source" draggable="true" id="src-p1-h" data-orient="h" data-player="0"></div>
+        <div class="dragger v-source" draggable="true" id="src-p1-v" data-orient="v" data-player="0"></div>
+      </div>
+    </div>
+
+    <div class="center">
+      <div class="turn-banner">
+        <span class="turn-dot" id="turnDot" style="background:var(--p1)"></span>
+        <span id="turnText">Player One's move</span>
+      </div>
+
+      <div class="board-wrap" id="boardWrap">
+        <div class="board" id="board"></div>
+      </div>
+
+      <div class="message-bar" id="message">&nbsp;</div>
+
+      <div class="actions">
+        <button class="btn" id="resetBtn">New Game</button>
+        <button class="btn" id="howToPlayBtn">How to Play</button>
+      </div>
+    </div>
+
+    <div class="panel panel-p2" id="panelP2">
+      <h2><span class="swatch" style="background:var(--p2)"></span>P2 (Red)</h2>
+      <div class="wall-count">Walls: <strong id="wallsP2">10</strong></div>
+      <div class="drag-box">
+        <div class="drag-label">Drag a wall</div>
+        <div class="dragger h-source" draggable="true" id="src-p2-h" data-orient="h" data-player="1"></div>
+        <div class="dragger v-source" draggable="true" id="src-p2-v" data-orient="v" data-player="1"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="win-card">
+      <h2 id="winTitle">Player One Wins</h2>
+      <p>They crossed the board successfully!</p>
+      <button class="btn" id="playAgainBtn">Play Again</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="guideOverlay">
+    <div class="guide-card">
+      <h2>How to Play</h2>
+
+      <div class="guide-step">
+        <div class="step-num">1</div>
+        <div class="step-text">
+          <h3>The Objective</h3>
+          <p>Be the first player to navigate your token to the opposing side. <strong>Player 1 (Blue)</strong> starts at the top and must reach any cell on the bottom row. <strong>Player 2 (Red)</strong> starts at the bottom and must reach the top row.</p>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="step-num">2</div>
+        <div class="step-text">
+          <h3>Moving Your Token</h3>
+          <p>On your turn, you can move your token one square orthogonally (up, down, left, or right) by clicking any of the glowing <strong>gold dots</strong> around you.</p>
+          <div class="demo-view">
+            <span style="font-size: 12px; color: var(--gold);">Legal Move indicator:</span>
+            <div class="demo-dot"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="step-num">3</div>
+        <div class="step-text">
+          <h3>Placing Walls</h3>
+          <p>Instead of moving, you can place a wall to obstruct your opponent. On desktop, <strong>drag</strong> a horizontal or vertical bar from your side panel onto the board. On touch devices, <strong>tap</strong> a wall bar to select it, then <strong>tap</strong> a highlighted groove on the board to drop it.</p>
+          <div class="demo-view">
+            <div class="demo-wall-v"></div>
+            <div class="demo-wall-h"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="step-num">4</div>
+        <div class="step-text">
+          <h3>The Golden Rule</h3>
+          <p>You cannot completely trap a player or block their access to their goal. There must always remain at least **one clear viable path** to the opposite side for both tokens at all times.</p>
+        </div>
+      </div>
+
+      <div style="text-align: center; margin-top: 10px;">
+        <button class="btn" id="closeGuideBtn" style="border-color: var(--gold); color: var(--gold); width: 100%;">Got It!</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  const N = 9;
+  const CELL = 44;
+  const GROOVE = 14;
+  const TOTAL = N * CELL + (N - 1) * GROOVE;
+  const WALLS_PER_PLAYER = 10;
+
+  let state = null;
+  let activeDragOrient = null; // currently dragged orientation (desktop HTML5 DnD)
+  let tapSelected = null;      // {orient, player} for tap-to-select (touch) flow
+
+  function freshState() {
+    return {
+      players: [
+        { row: 0, col: 4, goalRow: N - 1, wallsLeft: WALLS_PER_PLAYER, color: "p1" },
+        { row: N - 1, col: 4, goalRow: 0, wallsLeft: WALLS_PER_PLAYER, color: "p2" }
+      ],
+      current: 0,
+      hWalls: new Map(),
+      vWalls: new Map(),
+      gameOver: false,
+      winner: null
+    };
+  }
+
+  const boardEl = document.getElementById("board");
+  const boardWrapEl = document.getElementById("boardWrap");
+  const messageEl = document.getElementById("message");
+  const turnTextEl = document.getElementById("turnText");
+  const turnDotEl = document.getElementById("turnDot");
+  const wallsP1El = document.getElementById("wallsP1");
+  const wallsP2El = document.getElementById("wallsP2");
+  const panelP1 = document.getElementById("panelP1");
+  const panelP2 = document.getElementById("panelP2");
+  const overlay = document.getElementById("overlay");
+  const winTitle = document.getElementById("winTitle");
+
+  const guideOverlay = document.getElementById("guideOverlay");
+  const howToPlayBtn = document.getElementById("howToPlayBtn");
+  const closeGuideBtn = document.getElementById("closeGuideBtn");
+
+  function isBlocked(r, c, r2, c2, hWalls, vWalls) {
+    if (r2 === r + 1 && c2 === c) return hWalls.has(`h-${r}-${c}`) || hWalls.has(`h-${r}-${c - 1}`);
+    if (r2 === r - 1 && c2 === c) return hWalls.has(`h-${r - 1}-${c}`) || hWalls.has(`h-${r - 1}-${c - 1}`);
+    if (r2 === r && c2 === c + 1) return vWalls.has(`v-${r}-${c}`) || vWalls.has(`v-${r - 1}-${c}`);
+    if (r2 === r && c2 === c - 1) return vWalls.has(`v-${r}-${c - 1}`) || vWalls.has(`v-${r - 1}-${c - 1}`);
+    return true;
+  }
+
+  function inBounds(r, c) { return r >= 0 && r < N && c >= 0 && c < N; }
+
+  function legalMoves(pi, hWalls, vWalls) {
+    const me = state.players[pi];
+    const opp = state.players[1 - pi];
+    const moves = [];
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+    for (const [dr, dc] of dirs) {
+      const r2 = me.row + dr, c2 = me.col + dc;
+      if (!inBounds(r2, c2)) continue;
+      if (isBlocked(me.row, me.col, r2, c2, hWalls, vWalls)) continue;
+      if (r2 === opp.row && c2 === opp.col) {
+        const r3 = r2 + dr, c3 = c2 + dc;
+        if (inBounds(r3, c3) && !isBlocked(r2, c2, r3, c3, hWalls, vWalls)) {
+          moves.push([r3, c3]);
+        } else {
+          const sideDirs = (dr !== 0) ? [[0,1],[0,-1]] : [[1,0],[-1,0]];
+          for (const [sr, sc] of sideDirs) {
+            const r4 = r2 + sr, c4 = c2 + sc;
+            if (inBounds(r4, c4) && !isBlocked(r2, c2, r4, c4, hWalls, vWalls)) {
+              moves.push([r4, c4]);
+            }
+          }
+        }
+        continue;
+      }
+      moves.push([r2, c2]);
+    }
+    return moves;
+  }
+
+  function hasPath(pi, hWalls, vWalls, players) {
+    const start = players[pi];
+    const goalRow = players[pi].goalRow;
+    const visited = new Set();
+    const queue = [[start.row, start.col]];
+    visited.add(`${start.row}-${start.col}`);
+    while (queue.length) {
+      const [r, c] = queue.shift();
+      if (r === goalRow) return true;
+      const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+      for (const [dr, dc] of dirs) {
+        const r2 = r + dr, c2 = c + dc;
+        if (!inBounds(r2, c2)) continue;
+        if (isBlocked(r, c, r2, c2, hWalls, vWalls)) continue;
+        const key = `${r2}-${c2}`;
+        if (!visited.has(key)) {
+          visited.add(key);
+          queue.push([r2, c2]);
+        }
+      }
+    }
+    return false;
+  }
+
+  function wallSlotFree(orient, r, c) {
+    if (r < 0 || r >= N - 1 || c < 0 || c >= N - 1) return false;
+    if (orient === "h") {
+      if (state.hWalls.has(`h-${r}-${c}`)) return false;
+      if (state.hWalls.has(`h-${r}-${c-1}`) || state.hWalls.has(`h-${r}-${c+1}`)) return false;
+      if (state.vWalls.has(`v-${r}-${c}`)) return false;
+    } else {
+      if (state.vWalls.has(`v-${r}-${c}`)) return false;
+      if (state.vWalls.has(`v-${r-1}-${c}`) || state.vWalls.has(`v-${r+1}-${c}`)) return false;
+      if (state.hWalls.has(`h-${r}-${c}`)) return false;
+    }
+    return true;
+  }
+
+  function trackPos(i) { return i * (CELL + GROOVE); }
+
+  function scaleBoard() {
+    if (!boardWrapEl) return;
+    const style = getComputedStyle(boardWrapEl);
+    const padL = parseFloat(style.paddingLeft);
+    const padT = parseFloat(style.paddingTop);
+    const padX = padL + parseFloat(style.paddingRight);
+    const available = boardWrapEl.clientWidth - padX;
+    if (!available || available <= 0) return;
+    const scale = available / TOTAL;
+    boardEl.style.left = padL + "px";
+    boardEl.style.top = padT + "px";
+    boardEl.style.transform = `scale(${scale})`;
+  }
+
+  window.addEventListener("resize", scaleBoard);
+  window.addEventListener("orientationchange", () => setTimeout(scaleBoard, 50));
+
+  function buildBoard() {
+    boardEl.innerHTML = "";
+    boardEl.style.width = TOTAL + "px";
+    boardEl.style.height = TOTAL + "px";
+
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        cell.dataset.row = r; cell.dataset.col = c;
+        cell.style.width = CELL + "px"; cell.style.height = CELL + "px";
+        cell.style.left = trackPos(c) + "px"; cell.style.top = trackPos(r) + "px";
+        cell.addEventListener("click", () => onCellClick(r, c));
+        boardEl.appendChild(cell);
+      }
+    }
+
+    for (let r = 0; r < N - 1; r++) {
+      for (let c = 0; c < N - 1; c++) {
+        const g = document.createElement("div");
+        g.className = "groove-h";
+        g.dataset.r = r; g.dataset.c = c; g.dataset.orient = "h";
+        g.style.width = (CELL * 2 + GROOVE) + "px"; g.style.height = GROOVE + "px";
+        g.style.left = trackPos(c) + "px"; g.style.top = (trackPos(r) + CELL) + "px";
+        setupGrooveEvents(g);
+        boardEl.appendChild(g);
+      }
+    }
+
+    for (let r = 0; r < N - 1; r++) {
+      for (let c = 0; c < N - 1; c++) {
+        const g = document.createElement("div");
+        g.className = "groove-v";
+        g.dataset.r = r; g.dataset.c = c; g.dataset.orient = "v";
+        g.style.width = GROOVE + "px"; g.style.height = (CELL * 2 + GROOVE) + "px";
+        g.style.left = (trackPos(c) + CELL) + "px"; g.style.top = trackPos(r) + "px";
+        setupGrooveEvents(g);
+        boardEl.appendChild(g);
+      }
+    }
+
+    const t1 = document.createElement("div"); t1.id = "token-0"; t1.className = "token p1";
+    t1.style.width = (CELL - 10) + "px"; t1.style.height = (CELL - 10) + "px";
+    boardEl.appendChild(t1);
+
+    const t2 = document.createElement("div"); t2.id = "token-1"; t2.className = "token p2";
+    t2.style.width = (CELL - 10) + "px"; t2.style.height = (CELL - 10) + "px";
+    boardEl.appendChild(t2);
+  }
+
+  // ---------- Desktop drag-and-drop + Mobile tap-to-place ----------
+  function setupGrooveEvents(el) {
+    // Desktop HTML5 drag-and-drop
+    el.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      if (state.gameOver) return;
+      if (el.classList.contains("wall")) return;
+      const orient = el.dataset.orient;
+      if (orient !== activeDragOrient) return;
+      const r = parseInt(el.dataset.r), c = parseInt(el.dataset.c);
+      if (!wallSlotFree(orient, r, c)) return;
+      const pClass = (state.current === 0) ? "drag-over-p1" : "drag-over-p2";
+      el.classList.add(pClass);
+    });
+
+    el.addEventListener("dragleave", () => {
+      el.classList.remove("drag-over-p1", "drag-over-p2");
+    });
+
+    el.addEventListener("drop", (e) => {
+      e.preventDefault();
+      el.classList.remove("drag-over-p1", "drag-over-p2");
+      if (state.gameOver) return;
+      const orient = el.dataset.orient;
+      if (orient !== activeDragOrient) return;
+      const r = parseInt(el.dataset.r), c = parseInt(el.dataset.c);
+      handleWallPlacement(orient, r, c);
+    });
+
+    // Tap-to-place (touch / mobile-friendly click path)
+    el.addEventListener("click", () => {
+      if (state.gameOver || !tapSelected) return;
+      if (el.classList.contains("wall")) return;
+      const orient = el.dataset.orient;
+      if (orient !== tapSelected.orient) return;
+      if (tapSelected.player !== state.current) return;
+      const r = parseInt(el.dataset.r), c = parseInt(el.dataset.c);
+      handleWallPlacement(orient, r, c);
+      clearTapSelection();
+    });
+  }
+
+  function handleWallPlacement(orient, r, c) {
+    const cur = state.players[state.current];
+    if (cur.wallsLeft <= 0) {
+      setMessage("No walls remaining! Move your piece.", true);
+      return;
+    }
+    if (!wallSlotFree(orient, r, c)) {
+      setMessage("Overlapping wall placement!", true);
+      return;
+    }
+
+    const key = `${orient}-${r}-${c}`;
+    const trialH = new Map(state.hWalls);
+    const trialV = new Map(state.vWalls);
+    if (orient === "h") trialH.set(key, state.current); else trialV.set(key, state.current);
+
+    if (!hasPath(0, trialH, trialV, state.players) || !hasPath(1, trialH, trialV, state.players)) {
+      setMessage("Cannot trap any player!", true);
+      return;
+    }
+
+    if (orient === "h") state.hWalls.set(key, state.current); else state.vWalls.set(key, state.current);
+    cur.wallsLeft -= 1;
+    setMessage("");
+    endTurn();
+  }
+
+  // Setup draggers: HTML5 DnD for desktop, tap-to-select toggle for touch/click
+  document.querySelectorAll(".dragger").forEach(dragger => {
+    dragger.addEventListener("dragstart", (e) => {
+      activeDragOrient = dragger.dataset.orient;
+      e.dataTransfer.setData("text/plain", activeDragOrient);
+    });
+    dragger.addEventListener("dragend", () => {
+      activeDragOrient = null;
+    });
+
+    dragger.addEventListener("click", () => {
+      if (state.gameOver) return;
+      const player = parseInt(dragger.dataset.player);
+      if (player !== state.current) return;
+      const orient = dragger.dataset.orient;
+
+      if (tapSelected && tapSelected.orient === orient && tapSelected.player === player) {
+        clearTapSelection();
+        return;
+      }
+      tapSelected = { orient, player };
+      updateTapSelectionUI();
+    });
+  });
+
+  function clearTapSelection() {
+    tapSelected = null;
+    updateTapSelectionUI();
+  }
+
+  function updateTapSelectionUI() {
+    document.querySelectorAll(".dragger").forEach(d => d.classList.remove("selected"));
+    document.querySelectorAll(".groove-h, .groove-v").forEach(g => g.classList.remove("placeable"));
+
+    if (!tapSelected) {
+      setMessage(messageEl.dataset.holdError ? messageEl.textContent : "");
+      return;
+    }
+    const sel = document.getElementById(`src-p${tapSelected.player + 1}-${tapSelected.orient}`);
+    if (sel) sel.classList.add("selected");
+
+    document.querySelectorAll(`.groove-${tapSelected.orient}`).forEach(g => {
+      const r = parseInt(g.dataset.r), c = parseInt(g.dataset.c);
+      if (!g.classList.contains("wall") && wallSlotFree(tapSelected.orient, r, c)) {
+        g.classList.add("placeable");
+      }
+    });
+    setMessage("Tap a highlighted groove to place your wall.");
+  }
+
+  function placeToken(pi) {
+    const el = document.getElementById(`token-${pi}`);
+    const p = state.players[pi];
+    el.style.left = (trackPos(p.col) + 5) + "px"; el.style.top = (trackPos(p.row) + 5) + "px";
+  }
+
+  function renderWalls() {
+    document.querySelectorAll(".groove-h, .groove-v").forEach(el => {
+      el.className = el.className.split(' ').filter(c => c==='groove-h' || c==='groove-v').join(' ');
+    });
+
+    state.hWalls.forEach((pIdx, key) => {
+      const [, r, c] = key.split("-");
+      const el = boardEl.querySelector(`.groove-h[data-r="${r}"][data-c="${c}"]`);
+      if (el) { el.classList.add("wall", pIdx === 0 ? "w-p1" : "w-p2"); }
+    });
+
+    state.vWalls.forEach((pIdx, key) => {
+      const [, r, c] = key.split("-");
+      const el = boardEl.querySelector(`.groove-v[data-r="${r}"][data-c="${c}"]`);
+      if (el) { el.classList.add("wall", pIdx === 0 ? "w-p1" : "w-p2"); }
+    });
+  }
+
+  function onCellClick(r, c) {
+    if (state.gameOver) return;
+    if (tapSelected) clearTapSelection();
+    const moves = legalMoves(state.current, state.hWalls, state.vWalls);
+    if (!moves.some(([mr, mc]) => mr === r && mc === c)) return;
+
+    state.players[state.current].row = r;
+    state.players[state.current].col = c;
+
+    if (state.players[state.current].row === state.players[state.current].goalRow) {
+      state.gameOver = true; state.winner = state.current;
+      fullRender(); showWin(); return;
+    }
+    endTurn();
+  }
+
+  function renderLegalMoves() {
+    document.querySelectorAll(".cell").forEach(c => c.classList.remove("legal-move"));
+    if (state.gameOver) return;
+    legalMoves(state.current, state.hWalls, state.vWalls).forEach(([r, c]) => {
+      const cell = boardEl.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
+      if (cell) cell.classList.add("legal-move");
+    });
+  }
+
+  function renderSidePanels() {
+    wallsP1El.textContent = state.players[0].wallsLeft;
+    wallsP2El.textContent = state.players[1].wallsLeft;
+    panelP1.classList.toggle("active", state.current === 0 && !state.gameOver);
+    panelP2.classList.toggle("active", state.current === 1 && !state.gameOver);
+  }
+
+  function renderTurnBanner() {
+    const name = state.current === 0 ? "Player One" : "Player Two";
+    turnTextEl.textContent = state.gameOver ? "Game over" : `${name}'s turn`;
+    turnDotEl.style.background = state.current === 0 ? "var(--p1)" : "var(--p2)";
+  }
+
+  function setMessage(text, isError) {
+    messageEl.textContent = text || "\u00A0";
+    messageEl.style.color = isError ? "#e6705c" : "#cdb88a";
+    messageEl.dataset.holdError = isError ? "1" : "";
+  }
+
+  function endTurn() {
+    state.current = 1 - state.current;
+    clearTapSelection();
+    setMessage("");
+    fullRender();
+  }
+  function showWin() { winTitle.textContent = (state.winner === 0 ? "Player One Wins!" : "Player Two Wins!"); overlay.classList.add("show"); }
+
+  function fullRender() {
+    renderWalls(); placeToken(0); placeToken(1);
+    renderLegalMoves(); renderSidePanels(); renderTurnBanner();
+  }
+
+  howToPlayBtn.addEventListener("click", () => {
+    guideOverlay.classList.add("show");
+  });
+
+  closeGuideBtn.addEventListener("click", () => {
+    guideOverlay.classList.remove("show");
+  });
+
+  document.getElementById("resetBtn").addEventListener("click", newGame);
+  document.getElementById("playAgainBtn").addEventListener("click", () => { overlay.classList.remove("show"); newGame(); });
+
+  function newGame() {
+    state = freshState(); tapSelected = null; buildBoard(); fullRender(); setMessage(""); overlay.classList.remove("show");
+    scaleBoard();
+    requestAnimationFrame(scaleBoard);
+  }
+
+  newGame();
+})();
+</script>
+</body>
+</html>
